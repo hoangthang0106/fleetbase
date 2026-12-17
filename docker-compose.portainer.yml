@@ -6,13 +6,15 @@ x-api: &api
     - uploads:/fleetbase/api/storage/app
   environment:
     APP_KEY: "${APP_KEY:?Set APP_KEY}"
+    TZ: Asia/Ho_Chi_Minh
+    APP_TIMEZONE: Asia/Ho_Chi_Minh
     APP_ENV: production
     ENVIRONMENT: production
     APP_DEBUG: "false"
     APP_NAME: Fleetbase
-    APP_URL: http://192.168.20.194:9093
-    CONSOLE_HOST: http://192.168.20.194:9092
-    FRONTEND_HOSTS: http://192.168.20.194:9092
+    APP_URL: http://192.168.20.194:18902
+    CONSOLE_HOST: http://192.168.20.194:18901
+    FRONTEND_HOSTS: http://192.168.20.194:18901
     SESSION_DOMAIN: "192.168.20.194"
     DATABASE_URL: "mysql://fleetbase:${DB_PASSWORD:?Set DB_PASSWORD}@database/fleetbase"
     DB_HOST: database
@@ -27,7 +29,7 @@ x-api: &api
     QUEUE_CONNECTION: redis
     BROADCAST_DRIVER: socketcluster
     SOCKETCLUSTER_PUBLISH_URL: http://socket:8001
-    SOCKETCLUSTER_ORIGIN: http://192.168.20.194:9092
+    SOCKETCLUSTER_ORIGIN: http://192.168.20.194:18901
     OSRM_HOST: https://router.project-osrm.org
     LOG_CHANNEL: stderr
 
@@ -63,9 +65,9 @@ services:
   socket:
     image: fleetbase/fleetbase-socket:latest
     restart: unless-stopped
-    ports: ["192.168.20.194:9094:8000"]
+    ports: ["192.168.20.194:18903:8000"]
     environment:
-      SOCKETCLUSTER_OPTIONS: '{"origins":"http://192.168.20.194:9092"}'
+      SOCKETCLUSTER_OPTIONS: '{"origins":"http://192.168.20.194:18901"}'
       SOCKETCLUSTER_AUTHORIZE_URL: http://application:8000/int/v1/socket/authorize
 
   grants:
@@ -90,11 +92,14 @@ services:
         condition: service_healthy
       cache:
         condition: service_healthy
+      socket:
+        condition: service_started
       grants:
         condition: service_completed_successfully
 
   application:
     <<: *api
+    ports: ["192.168.20.194:18902:8000"]
     restart: unless-stopped
     depends_on:
       setup:
@@ -114,27 +119,16 @@ services:
     command: ["go-crond", "--verbose", "root:./crontab"]
     depends_on: [application]
 
-  httpd:
-    build:
-      context: .
-      dockerfile: docker/httpd/Dockerfile
-    restart: unless-stopped
-    ports: ["192.168.20.194:9093:80"]
-    depends_on: [application]
-
   console:
-    build:
-      context: ./console
-      args:
-        ENVIRONMENT: production
+    image: fleetbase/fleetbase-console:latest
     restart: unless-stopped
-    ports: ["192.168.20.194:9092:4200"]
-    depends_on: [httpd]
+    ports: ["192.168.20.194:18901:4200"]
+    depends_on: [application]
     command:
       - /bin/sh
       - -ec
       - |
-        echo '{"API_HOST":"http://192.168.20.194:9093","SOCKETCLUSTER_HOST":"192.168.20.194","SOCKETCLUSTER_PORT":"9094","SOCKETCLUSTER_SECURE":"false"}' > /usr/share/nginx/html/fleetbase.config.json
+        echo '{"API_HOST":"http://192.168.20.194:18902","SOCKETCLUSTER_HOST":"192.168.20.194","SOCKETCLUSTER_PORT":"18903","SOCKETCLUSTER_SECURE":"false"}' > /usr/share/nginx/html/fleetbase.config.json
         exec nginx -g 'daemon off;'
 
 volumes:
